@@ -17,13 +17,15 @@ agent rules (devbox `agents/AGENTS.md`). This repo is **public**: GitHub Actions
 | Touch a secret or a package repo's Actions secrets | [secrets/README.md](secrets/README.md) | Age-encrypted only; package repos get them via `mise run secrets:gh-push`, never typed by hand |
 | Change the repo ruleset | `infra/github/` (`mise run tf:github -- plan`) | CI's `check` is the required check; renaming the job is a ruleset change in the same PR |
 | Run the checks | [README.md § Checks](README.md#checks) | CI (`check`) is the gate; the box's `pre-push` / `pre-merge` are fast feedback |
-| File a follow-up | [ledger/backlog.md](ledger/backlog.md) | `## <title> · <YYYY-MM-DD> · S\|M\|L`; owner asks are files in `ledger/asks/` |
+| File a follow-up | [ledger/backlog.md](ledger/backlog.md) | `## <title> · <YYYY-MM-DD> · S\|M\|L`; owner asks: `cerebro ask new` |
 
 ## Asks and decisions
 
 About to ask the owner anything, just chose between options, or just heard a decision → the
-`cerebro-ledger` skill: it's a file in the repo (`ledger/asks/`, `docs/decisions/log/`), not a
-chat message, even if the skill didn't fire.
+`cerebro-ledger` skill: record it in cerebro (`cerebro ask new`, `cerebro ask answer`,
+`cerebro decide`, or the cerebro MCP tools), never as a file and never only in chat, even if the
+skill didn't fire. `ledger/asks/` and `docs/decisions/log/` are frozen history (imported
+2026-12-09).
 
 ## Merging
 
