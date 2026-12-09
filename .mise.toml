@@ -1,7 +1,7 @@
 [tools]
-rclone = "1.75.2"      # bin/publish: the upload to the R2 bucket (action.yml pins the same)
+rclone = "1.76.0"      # bin/publish: the upload to the R2 bucket (action.yml pins the same)
 shellcheck = "0.11.0"  # lint
-terraform = "1.17.1"   # infra/github (the ruleset)
+terraform = "1.17.3"   # infra/github (the ruleset)
 
 # Nothing to install: POSIX sh, plus the [tools] above.
 [tasks.setup]
