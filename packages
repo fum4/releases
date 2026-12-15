@@ -1,6 +1,6 @@
 # Every package releases.nomadware.io serves, in index order. One per line:
 #
-#   name | binary | description | source | post_install | kind | story
+#   name | binary | description | source | post_install | kind | story | post_upgrade
 #
 # name    the URL prefix (<base>/<name>/…); lowercase, digits, dashes
 # binary  what install.sh installs; release assets are <binary>-<os>-<arch>
@@ -15,9 +15,14 @@
 #         in the index's Legacy section and downloads straight from the source repo's latest
 #         GitHub release (needs a source; binary is unused there).
 # story   optional, legacy only: https://nomadware.io/blog/<slug>, linked as "why it stopped".
+# post_upgrade  optional: arguments for the installed binary, run by install.sh only when it
+#         replaced an existing binary (never on a fresh install), with no prompt and stdin
+#         closed (e.g. "node restart" = run `<binary> node restart`). A failure is reported
+#         on one line and never fails the install. Same character rule as post_install; not
+#         for a legacy package.
 # Adding a package: README.md § Adding a package.
 waker   | waker | Scale-to-zero for self-hosted apps: wakes an app on its first request, stops it after real inactivity. | https://github.com/fum4/waker | setup
-ephedra | eph   | Run and schedule coding-agent sessions, jobs and leases across a fleet of Linux and macOS machines.
+ephedra | eph   | Run and schedule coding-agent sessions, jobs and leases across a fleet of Linux and macOS machines. | | | | | node restart
 openkit | openkit | The platform for your agents. | https://github.com/fum4/openkit | | legacy | https://nomadware.io/blog/why-we-built-openkit
 
 oh-my-disk | oh-my-disk | Explore disk usage, inspect folders and find space to reclaim. | https://github.com/fum4/oh-my-disk | | desktop

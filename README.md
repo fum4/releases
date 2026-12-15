@@ -22,6 +22,12 @@ from `/dev/tty` (under `curl | sh` the script is stdin). No terminal, `CI` or
 Args after `--` replace the step (that run is the next step). A failed step is reported
 with the command to rerun, and the installer still exits 0: the install itself succeeded.
 
+A package with an upgrade step (`post_upgrade`, e.g. ephedra's `node restart`, which moves a
+running `eph-node` onto the new binary) gets it only when `install.sh` replaced an existing
+binary: never on a fresh install or a rerun of the same build. It runs `<installed path>
+<args>` with no prompt, stdin closed and its output on stderr; a failure is reported on one
+line with the command to rerun, and the installer still exits 0.
+
 This repo is the one publisher every package goes through: public packages from their
 own GitHub Actions (the action in [`action.yml`](action.yml)), private ones from the box
 (`bin/publish`). Same signing, same layout, same installer.
@@ -34,7 +40,7 @@ own GitHub Actions (the action in [`action.yml`](action.yml)), private ones from
 | `bin/render-install` | `templates/install.sh` filled in for one package |
 | `bin/render-index` | `index.html` + `index.json` from every package's latest release |
 | `templates/` | the installer and the index page (Nomadware tokens, Geist, no JS, no external request) |
-| `packages` | every package: name, binary, one-line description, optional public source repo, optional post-install step, in index order |
+| `packages` | every package: name, binary, one-line description, optional public source repo, optional post-install step, kind, story, optional post-upgrade step, in index order |
 | `config.env` | public base URL, bucket, R2 endpoint |
 | `keys/` | the signing key's public half |
 | `site/` | the page's own fonts (Geist, OFL) and favicon set (copied from nomadware.io's `apps/marketing/public`), uploaded to `_assets/` |
@@ -89,7 +95,7 @@ packages publishing at once can leave the index one release behind:
 
 ## Adding a package
 
-1. A line in [`packages`](packages): `name | binary | description`, plus `| https://github.com/fum4/<repo>` for a public package (the index links it by the name; a private one leaves it empty). A package with a first-run setup adds `| <args>`, the arguments its own binary takes (waker: `| setup`): words of lowercase letters, digits and dashes only, never shell (`bin/render-install` refuses anything else); the installer offers it as above. A private package with one keeps the empty source column: `name | binary | description | | setup`.
+1. A line in [`packages`](packages): `name | binary | description`, plus `| https://github.com/fum4/<repo>` for a public package (the index links it by the name; a private one leaves it empty). A package with a first-run setup adds `| <args>`, the arguments its own binary takes (waker: `| setup`): words of lowercase letters, digits and dashes only, never shell (`bin/render-install` refuses anything else); the installer offers it as above. A private package with one keeps the empty source column: `name | binary | description | | setup`. A step to run after an upgrade (ephedra: restart its running node) goes in column 8, `post_upgrade`, under the same rule: `name | binary | description | | | | | node restart`.
 2. Its build emits `<binary>-<os>-<arch>` for the platforms it supports (any of the four).
 3. Public repo: `mise run secrets:gh-push -- fum4/<repo>`, add the repo to
    `secrets/README.md` § Package repos' Actions secrets, add the step above.

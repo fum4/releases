@@ -16,6 +16,11 @@
 # after -- skip it (that run is the next step). A failed step is reported and does not
 # fail the install. NOMADWARE_RELEASES_TEST_TTY replaces /dev/tty in the tests only.
 #
+# A package with an upgrade step (post_upgrade, e.g. ephedra's `node restart`) gets it only
+# when this run replaced an existing binary, never on a fresh install or a rerun of the
+# same build: `<installed path> <args>`, no prompt, stdin closed, its output on stderr. A
+# failed step is reported on one line and does not fail the install.
+#
 # Puts @BINARY@ in ~/.local/bin (HOME must be absolute), or /usr/local/bin as root or with
 # --system. Releases are <base>/<tag>/@BINARY@-<os>-<arch>, SHA256SUMS and SHA256SUMS.sig,
 # and <base>/latest; NOMADWARE_RELEASES_BASE replaces the base (a test serves file://).
@@ -37,6 +42,8 @@ SIGN_IDENTITY=@SIGN_IDENTITY@
 SIGN_NAMESPACE=@SIGN_NAMESPACE@
 # Arguments for the installed binary once installed (empty: none); [a-z0-9 -] only.
 POST_INSTALL='@POST_INSTALL@'
+# Arguments for the installed binary after it replaced an existing one (empty: none); [a-z0-9 -] only.
+POST_UPGRADE='@POST_UPGRADE@'
 
 die() { echo "install.sh: $*" >&2; exit 1; }
 
@@ -163,10 +170,29 @@ post_install() {
 	return 0
 }
 
+# post_upgrade runs the package's upgrade step from the binary just installed, only when
+# it replaced an existing one ($replaced): no prompt, stdin closed, its output on stderr
+# (stdout stays the caller's, for args after --). Never fails the run: a failure is one
+# line saying how to rerun it.
+post_upgrade() {
+	[ -n "$POST_UPGRADE" ] && [ -n "$replaced" ] || return 0
+	step="$dest $POST_UPGRADE"
+	if [ -n "$dry" ]; then
+		say "run $step"
+		return 0
+	fi
+	rc=0
+	# shellcheck disable=SC2086 # split on purpose: words of [a-z0-9-] (bin/render-install checks)
+	"$dest" $POST_UPGRADE </dev/null >&2 || rc=$?
+	[ "$rc" = 0 ] ||
+		echo "install.sh: '$step' failed (exit $rc); $dest is upgraded all the same: rerun '$step'" >&2
+	return 0
+}
+
 # The body is one function, called on the last line: a download cut short by curl | sh
 # defines nothing runnable instead of running half a script.
 main() {
-	version='' binary='' system='' dry='' no_setup=''
+	version='' binary='' system='' dry='' no_setup='' replaced=''
 	tmp='' tmp_own='' tmp_root=''
 	tty=${NOMADWARE_RELEASES_TEST_TTY:-/dev/tty}
 	while [ $# -gt 0 ]; do
@@ -266,6 +292,7 @@ main() {
 	if [ -f "$dest" ] && [ "$(sha256 "$binary")" = "$(sha256 "$dest")" ]; then
 		echo "install.sh: $dest is already this build" >&2
 	else
+		if [ -f "$dest" ]; then replaced=1; fi
 		say "install $dest"
 		if [ -z "$dry" ]; then
 			$sudo mkdir -p "$dir" || die "cannot create $dir"
@@ -284,6 +311,7 @@ main() {
 	path_hint "$dir"
 
 	rm_tmp # exec replaces this shell, so the EXIT trap would never clean up
+	post_upgrade
 	if [ $# -eq 0 ]; then
 		# Args after -- are the caller's own next step: no setup step on top of them.
 		post_install

@@ -216,4 +216,56 @@ check 'render-install takes words and dashes' sh -c "'$TREPO/bin/render-install'
 cp "$SANDBOX/packages.orig" "$TREPO/packages"
 check 'the shipped packages render waker with setup' sh -c "'$TREPO/bin/render-install' waker | grep -qx \"POST_INSTALL='setup'\""
 
+# ── post-upgrade step: run only when an existing binary was replaced ─────────
+# upgrade_dist: like fake_dist, but `<binary> node restart` records its args and the first
+# line of its stdin in $UPGRADE_LOG, says so on stdout, then exits $UPGRADE_EXIT.
+upgrade_dist() {
+	mkdir -p "$1"
+	for t in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+		# shellcheck disable=SC2016 # the fake binary's own $ expansions
+		printf '#!/bin/sh\nif [ "$*" = "node restart" ]; then read -r line || line=closed; echo "$* | $line" >"$UPGRADE_LOG"; echo hook-stdout; exit "${UPGRADE_EXIT:-0}"; fi\necho "%s %s %s" "$@"\n' "$2" "$3" "$t" >"$1/$2-$t"
+		chmod 755 "$1/$2-$t"
+	done
+}
+printf 'waker | waker | desc | | | | | node restart\n' >"$TREPO/packages"
+check 'render an installer with post_upgrade' sh -c "'$TREPO/bin/render-install' waker >'$SANDBOX/upgrade-install.sh'"
+check 'it renders POST_UPGRADE' grep -qx "POST_UPGRADE='node restart'" "$SANDBOX/upgrade-install.sh"
+release v3.0.0 upgrade_dist
+release v3.1.0 upgrade_dist
+ulog=$SANDBOX/upgrade.log
+# upgrade_run tag [args…]: install tag with the post_upgrade installer, stdin a file (the
+# step must not read it), stdout and stderr apart; the step's record lands in $ulog.
+upgrade_run() {
+	v=$1
+	shift
+	rm -f "$ulog"
+	UPGRADE_LOG=$ulog sh "$SANDBOX/upgrade-install.sh" --version "$v" "$@" <"$SANDBOX/stdin" >"$ilog" 2>"$ilog.err"
+}
+reset
+check 'fresh install: installs' upgrade_run v3.0.0
+check 'fresh install: no upgrade step' test ! -e "$ulog"
+check 'replaced: installs' upgrade_run v3.1.0
+check 'replaced: the upgrade step ran, stdin closed' grep -qx 'node restart | closed' "$ulog"
+check 'replaced: its output on stderr, not stdout' sh -c "grep -qx hook-stdout '$ilog.err' && ! grep -q hook-stdout '$ilog'"
+check 'replaced: the new binary is installed' sh -c "'$dest' | grep -q '^waker v3.1.0 '"
+check 'same build again: installs' upgrade_run v3.1.0
+check 'same build again: no upgrade step' test ! -e "$ulog"
+check 'replaced, args after --: installs' upgrade_run v3.0.0 -- status
+check 'replaced, args after --: the step ran, then only the args on stdout' sh -c "test -e '$ulog' && test \"\$(cat '$ilog')\" = 'waker v3.0.0 $target status'"
+check 'replaced, --dry-run: changes nothing' upgrade_run v3.1.0 --dry-run
+check '--dry-run: says it would run the step, runs nothing' sh -c "grep -qxF \"dry run: would run $dest node restart\" '$ilog.err' && test ! -e '$ulog'"
+check 'a failing upgrade step still exits 0' env UPGRADE_EXIT=5 sh -c "rm -f '$ulog' && UPGRADE_LOG='$ulog' sh '$SANDBOX/upgrade-install.sh' --version v3.1.0 <'$SANDBOX/stdin' >'$ilog' 2>'$ilog.err'"
+check 'a failing upgrade step: it ran' test -e "$ulog"
+check 'a failing upgrade step: one line, with how to rerun' sh -c "test \"\$(grep -c 'failed (exit 5)' '$ilog.err')\" = 1 && grep -qF \"'$dest node restart' failed (exit 5); $dest is upgraded all the same: rerun '$dest node restart'\" '$ilog.err'"
+check 'a failing upgrade step: the upgrade stands' sh -c "'$dest' | grep -q '^waker v3.1.0 '"
+for bad in 'node; reboot' "\$(id)" 'Node restart'; do
+	printf 'waker | waker | desc | | | | | %s\n' "$bad" >"$TREPO/packages"
+	refuses "render-install refuses post_upgrade '$bad'" 'post_upgrade of waker must be' "$TREPO/bin/render-install" waker
+done
+printf 'old | old | desc | https://github.com/fum4/old | | legacy | | node restart\n' >"$TREPO/packages"
+refuses 'a legacy package has no post_upgrade' 'cannot have a post_upgrade' "$TREPO/bin/render-install" old
+cp "$SANDBOX/packages.orig" "$TREPO/packages"
+check 'the shipped packages render ephedra with node restart' sh -c "'$TREPO/bin/render-install' ephedra | grep -qx \"POST_UPGRADE='node restart'\""
+check 'the shipped packages render waker without one' sh -c "'$TREPO/bin/render-install' waker | grep -qx \"POST_UPGRADE=''\""
+
 done_testing
