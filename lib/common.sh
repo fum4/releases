@@ -19,7 +19,7 @@ config_get() {
 }
 
 # pkg_field name n prints field n (1 name, 2 binary, 3 description, 4 source,
-# 5 post_install, 6 kind, 7 story link) of a package in ./packages, trimmed; an absent
+# 5 post_install, 6 kind, 7 story link, 8 post_upgrade) of a package in ./packages, trimmed; an absent
 # trailing field prints empty, like an empty one. Fails when the package is not listed.
 pkg_field() {
 	awk -F'|' -v p="$1" -v n="$2" '
@@ -83,19 +83,25 @@ pkg_listed() {
 	if pkg_field "$1" 3 | LC_ALL=C grep -q '[[:cntrl:]]'; then
 		die "packages: the description of $1 has a control character"
 	fi
-	# The optional post-install step is arguments to the installed binary, never shell:
-	# install.sh word-splits it unquoted, so nothing beyond [a-z0-9 -] (no quote, glob,
-	# $, ;, |) gets into the rendered installer.
-	post=$(pkg_field "$1" 5)
-	if printf '%s' "$post" | LC_ALL=C grep -q '[^a-z0-9 -]'; then
-		die "packages: post_install of $1 must be arguments of lowercase letters, digits, dashes and spaces, got '$post'"
-	fi
-	case $post in
+	pkg_step "$1" 5 post_install
+	pkg_step "$1" 8 post_upgrade
+	case $(pkg_field "$1" 5) in
 	# A kind/story line written before the post_install column existed has "legacy" here.
-	legacy | 'legacy '*) die "packages: post_install of $1 is '$post': kind goes in column 6 (name | binary | description | source | post_install | kind | story)" ;;
+	legacy | 'legacy '*) die "packages: post_install of $1 is '$(pkg_field "$1" 5)': kind goes in column 6 (name | binary | description | source | post_install | kind | story | post_upgrade)" ;;
 	esac
-	if [ -n "$post" ] && [ "$(pkg_field "$1" 6)" = legacy ]; then
-		die "packages: $1 is legacy (no installer): it cannot have a post_install"
+}
+
+# pkg_step name n column: the optional step in field n (post_install, post_upgrade) is
+# arguments to the installed binary, never shell: install.sh word-splits it unquoted, so
+# nothing beyond [a-z0-9 -] (no quote, glob, $, ;, |) gets into the rendered installer.
+# A legacy package has no installer, so no step.
+pkg_step() {
+	step=$(pkg_field "$1" "$2")
+	if printf '%s' "$step" | LC_ALL=C grep -q '[^a-z0-9 -]'; then
+		die "packages: $3 of $1 must be arguments of lowercase letters, digits, dashes and spaces, got '$step'"
+	fi
+	if [ -n "$step" ] && [ "$(pkg_field "$1" 6)" = legacy ]; then
+		die "packages: $1 is legacy (no installer): it cannot have a $3"
 	fi
 }
 
